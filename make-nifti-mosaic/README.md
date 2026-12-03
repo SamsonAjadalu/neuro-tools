@@ -22,6 +22,8 @@ python3 make_nifti_mosaic.py --help
 python3 make_nifti_mosaic.py \
   --underlay anat.nii.gz \
   --overlay func.nii.gz \
+  --underlay-cmap gray \
+  --overlay-cmap dark_to_bright_red \
   --output qc.png
 ```
 
@@ -60,8 +62,8 @@ The default patterns example is [qc_patterns.txt](qc_patterns.txt).
 --n-slices INT                    default: 10
 --min-active-percent FLOAT        default: 1
 --min-active-voxels INT           default: 10
---underlay-cmap {gray,jet,RdBu_r} default: gray
---overlay-cmap {gray,jet,RdBu_r}  default: jet
+--underlay-cmap NAME              default: gray
+--overlay-cmap NAME               default: jet
 --overlay-alpha FLOAT             default: 0.5
 --signed-overlay
 --signed-threshold FLOAT          default: 0
@@ -70,6 +72,10 @@ The default patterns example is [qc_patterns.txt](qc_patterns.txt).
 --title TEXT
 --dpi INT                         default: 300
 ```
+
+Both colormap options accept [Matplotlib colormap names](https://matplotlib.org/stable/gallery/color/colormap_reference.html)
+such as `viridis` and `magma_r`. `dark_to_bright_red` maps lower values to dark
+red and higher values to bright red using only shades of red.
 
 `S`, `C`, and `A` represent sagittal/world x, coronal/world y, and axial/world
 z. Manual coordinates use millimetres.
@@ -118,6 +124,8 @@ or `.nii.gz` files. The output entry resolves to a `.png` file.
 underlay = {subject}/anat_proc/subpipe_001/anat_warped.nii.gz
 overlay = {subject}/func_proc_p1/subpipe_001/postwarp/func1_warped_tav.nii.gz
 output = {subject}/func_anat_alignment.png
+underlay_cmap = gray
+overlay_cmap = dark_to_bright_red
 overlay_alpha = 0.33
 sagittal_mm = -50 -8 30
 coronal_mm = -65 -20 54

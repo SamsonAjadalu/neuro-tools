@@ -53,7 +53,12 @@ except (ImportError, ModuleNotFoundError) as exc:
 
 AFFINE_ATOL = 1e-5
 AFFINE_RTOL = 1e-5
-SUPPORTED_CMAPS = ("gray", "jet", "RdBu_r")
+RED_CMAP_NAME = "dark_to_bright_red"
+if RED_CMAP_NAME not in matplotlib.colormaps:
+    matplotlib.colormaps.register(
+        LinearSegmentedColormap.from_list(RED_CMAP_NAME, ["#400000", "#ff0000"])
+    )
+
 ORIENTATIONS = {"S": ("x", 0), "C": ("y", 1), "A": ("z", 2)}
 ORIENTATION_NAMES = {"S": "sagittal", "C": "coronal", "A": "axial"}
 DEFAULTS = {
@@ -98,9 +103,18 @@ class View:
     voxel_index: int
 
 
+def validate_colormap(name, setting):
+    if name is not None and name not in matplotlib.colormaps:
+        raise ValueError(
+            f"invalid colormap {name!r} for {setting}. "
+            f"Use a Matplotlib colormap name or {RED_CMAP_NAME!r}."
+        )
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Render a generic 3D NIfTI underlay/overlay mosaic."
+        description="Render a generic 3D NIfTI underlay/overlay mosaic.",
+        epilog=f"Colormaps accept Matplotlib names and {RED_CMAP_NAME}.",
     )
     parser.add_argument("--underlay", type=Path)
     parser.add_argument("--overlay", type=Path)
@@ -114,8 +128,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--n-slices", type=int)
     parser.add_argument("--min-active-percent", type=float)
     parser.add_argument("--min-active-voxels", type=int)
-    parser.add_argument("--underlay-cmap", choices=SUPPORTED_CMAPS)
-    parser.add_argument("--overlay-cmap", choices=SUPPORTED_CMAPS)
+    parser.add_argument("--underlay-cmap", metavar="NAME", help="Underlay colormap (default: gray).")
+    parser.add_argument("--overlay-cmap", metavar="NAME", help="Overlay colormap (default: jet).")
     parser.add_argument("--overlay-alpha", type=float)
     parser.add_argument(
         "--signed-overlay",
@@ -137,7 +151,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--vmax", type=float)
     parser.add_argument("--title")
     parser.add_argument("--dpi", type=int)
-    return parser.parse_args()
+    args = parser.parse_args()
+    validate_colormap(args.underlay_cmap, "--underlay-cmap")
+    validate_colormap(args.overlay_cmap, "--overlay-cmap")
+    return args
 
 
 def is_nifti_path(path):
@@ -147,6 +164,8 @@ def is_nifti_path(path):
 
 def parse_pattern_value(key, value, section):
     value = value.strip()
+    if key in {"underlay_cmap", "overlay_cmap"}:
+        validate_colormap(value, f"{key} in section [{section}]")
     if key in {"sagittal_mm", "coronal_mm", "axial_mm"}:
         try:
             return [float(item) for item in value.split()]
