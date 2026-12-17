@@ -1,0 +1,50 @@
+[dataset]
+name = Example 1
+source_extension = .nii,.nii.gz
+
+# The folder and filename share the same subject, session, and date.
+# Session and variant are optional, along with their preceding underscores.
+path_template = {subject}_{session}_{date}/{subject}_{session}_{date}_{scan}_{timestamp}_{series}_{variant}
+session_default = pre
+
+[session_map]
+POST = post
+SE01 = pre
+
+[scans]
+# Each row maps a source sequence to an output folder and suffix.
+# Sequence matching is case-insensitive.
+
+# Anatomy
+sag_t1_mprage_p3_iso_munich = anat/T1w, run={series}
+sag_t2_space_flair = anat/FLAIR, run={series}
+axial_t2_space_v4 = anat/T2w, run={series}
+
+# Resting-state BOLD and reverse-PE reference
+ep2d_bold_2mm_p2s2_tr2_resting = func/bold, task=rest, dir=AP, run={series}
+ep2d_bold_2mm_p2s2_tr2_ref_pa = fmap/epi, acq=rest, dir=PA, run={series}
+
+# Diffusion and reverse-PE b0 reference
+ep2d_diff_mddw_p2_s2_iso_2mm_ap_b700 = dwi/dwi, acq=b700, dir=AP, run={series}
+ep2d_diff_mddw_p2_s2_iso_2mm_ap_b1400 = dwi/dwi, acq=b1400, dir=AP, run={series}
+ep2d_diff_mddw_p2_s2_iso_2mm_ap_b2100 = dwi/dwi, acq=b2100, dir=AP, run={series}
+ep2d_diff_mddw_p2_s2_iso_2mm_pa_b0_ref = fmap/epi, acq=dwi, dir=PA, run={series}
+
+# GRE field map. The text after "/" on the left selects the filename variant.
+gre_field_mapping_1/e1 = fmap/magnitude1
+gre_field_mapping_1/e2 = fmap/magnitude2
+gre_field_mapping_1/e2_ph = fmap/phasediff
+
+# ASL and M0 calibration
+asl_2d_tra_ap_4mm = perf/asl, dir=AP, run={series}
+asl_2d_tra_ap_4mm_m0_calib = perf/m0scan, dir=AP, run={series}
+asl_2d_tra_pa_4mm_m0_calib = perf/m0scan, dir=PA, run={series}
+
+# Scouts are saved in the scout folder under each visit in sourcedata.
+aahead_scout = sourcedata/scout/scout, acq=head, run={series}
+cor_vessel_scout_head = sourcedata/scout/scout, acq=corVessel, run={series}
+sagittal_vessel_scout_head = sourcedata/scout/scout, acq=sagVessel, run={series}
+
+[copy]
+# Preserve the vendor physiology recordings as a folder.
+Physio = physio

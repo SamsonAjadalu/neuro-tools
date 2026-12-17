@@ -31,7 +31,7 @@ if Path(sys.prefix).resolve() != VENV_ROOT.resolve():
         ) from exc
 
 
-class ConversionError(Exception):
+class ConversionError(ValueError):
     """A source can be skipped without stopping the remaining batch."""
 
 
@@ -195,7 +195,7 @@ def read_minc_source(source, load_data=True):
         raise ConversionError(f"malformed or incomplete MINC metadata: {source}: {error}") from error
 
 
-def read_nifti_source(source):
+def read_nifti_source(source, *, read_metadata=True):
     try:
         import nibabel as nib
     except ModuleNotFoundError as error:
@@ -205,6 +205,8 @@ def read_nifti_source(source):
 
     try:
         image = nib.load(str(source))
+        if not read_metadata:
+            return MincHeader(tuple(image.shape), image.affine), {}, {}, None
 
         # Matching JSON sidecar:
         # image.nii.gz -> image.json
@@ -260,7 +262,7 @@ def read_nifti_source(source):
         OSError,
         ValueError,
         RuntimeError,
-        json.JSONDecodeError,
+        nib.filebasedimages.ImageFileError,
     ) as error:
         raise ConversionError(
             f"could not read NIfTI source metadata: {source}: {error}"
@@ -493,21 +495,32 @@ def convert_file(source, destination, entities, overwrite, source_format):
         metadata["BvecCoordinateSystem"] = "FSL radiological voxel convention; COMPASS MINC image-axis directions"
     if entities.get("task"):
         metadata["TaskName"] = entities["task"]
-    if source_format == "nifti":
-        if source.name.lower().endswith(".nii.gz"):
-            shutil.copy2(source, destination)
-        else:
-            import nibabel as nib
-            nib.save(nib.load(str(source)), str(destination))
-    else:
-        import nibabel as nib
-        nib.save(image, str(destination))
+    write_image(source, destination, source_format, image=None if source_format == "nifti" else image)
     json_path.write_text(json.dumps(metadata, indent=2) + "\n")
     if bvalues is not None:
         bval_path.write_text(" ".join(f"{value:g}" for value in bvalues) + "\n")
         bvec_path.write_text("\n".join(" ".join(f"{value:.8g}" for value in row) for row in bvecs) + "\n")
     print(f"converted: {source} -> {destination}")
     return "converted"
+
+
+def write_image(source, destination, source_format, *, image=None, lossless_nifti=False):
+    if source_format == "nifti" and source.name.lower().endswith(".nii.gz"):
+        shutil.copy2(source, destination)
+        return
+    if source_format == "nifti" and lossless_nifti:
+        import gzip
+
+        with source.open("rb") as incoming, destination.open("wb") as stream:
+            with gzip.GzipFile(fileobj=stream, mode="wb", filename="", mtime=0) as compressed:
+                shutil.copyfileobj(incoming, compressed)
+        return
+
+    import nibabel as nib
+
+    if image is None:
+        image = nib.load(str(source)) if source_format == "nifti" else read_minc_source(source)[0]
+    nib.save(image, str(destination))
 
 
 def parse_extensions(value):
@@ -547,9 +560,9 @@ def source_format_for(source, extensions):
     return "nifti" if extension in {".nii", ".nii.gz"} else "minc"
 
 
-def read_source_header(source, source_format):
+def read_source_header(source, source_format, *, read_metadata=True):
     if source_format == "nifti":
-        return read_nifti_source(source)
+        return read_nifti_source(source, read_metadata=read_metadata)
     return read_minc_source(source, load_data=False)
 
 
@@ -632,7 +645,16 @@ def main():
     config_path = Path(args.config).expanduser().resolve() if args.config else script_folder / "source_to_bids_config.txt"
     try:
         config = load_config(config_path)
-        extensions = parse_extensions(config["dataset"].get("source_extension", ".mnc"))
+        path_mode = "path_template" in config["dataset"]
+        default_extensions = ".mnc,.nii,.nii.gz" if path_mode else ".mnc"
+        extensions = parse_extensions(config["dataset"].get("source_extension", default_extensions))
+        if path_mode:
+            from path_conversion import run_path_conversion
+
+            default_output = (input_path if input_path.is_dir() else input_path.parent) / "bids"
+            output_root = Path(args.output).expanduser().resolve() if args.output else default_output.resolve()
+            return run_path_conversion(args, input_path, output_root, config, extensions, read_source_header,
+                                       write_image, write_dataset_description, write_bidsignore)
         if input_path.is_file() and input_path.name.lower().endswith((".nii", ".nii.gz")):
             extensions = [".nii.gz" if input_path.name.lower().endswith(".nii.gz") else ".nii"]
         files = source_files(input_path, extensions)
@@ -643,7 +665,7 @@ def main():
                 files = nifti_files
         if not files:
             raise ConversionError(f"no source files with extension(s) {', '.join(extensions)} found in {input_path}")
-    except ConversionError as error:
+    except (ConversionError, ValueError, OSError, configparser.Error) as error:
         sys.exit(f"ERROR: {error}")
 
     output_root = Path(args.output).expanduser().resolve() if args.output else (input_path / "bids" if input_path.is_dir() else input_path.parent / "bids")
@@ -710,4 +732,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
